@@ -5,6 +5,7 @@ export const IV_BYTE_LEN = 12; // per NIST 800-38D
 export const AESUTIL_JS_AES_ENCRYPTION_KEY =
   process.env.AESUTIL_JS_AES_ENCRYPTION_KEY;
 export const KEY_BYTE_LEN = 32; // 256-bit means a 32 byte key
+export const AUTH_TAG_BYTE_LEN = 16; // full-length GCM tag; never accept truncated tags
 
 const base64RegEx = new RegExp(/^[a-zA-Z0-9+/=]+$/);
 
@@ -47,7 +48,7 @@ export class AesUtil {
   constructor(params: IAesUtilParams);
   constructor(arg?: string | Buffer | IAesUtilParams) {
     // check if `arg` is `providedKey` or empty constructor
-    if (arg instanceof Buffer || typeof arg === "string" || arg === undefined) {
+    if (Buffer.isBuffer(arg) || typeof arg === "string" || arg === undefined) {
       this.key = getCipherKey(arg);
       return;
     }
@@ -71,7 +72,9 @@ export class AesUtil {
    */
   encrypt(plaintext: string, associatedData?: string): string {
     const iv = AesUtil.getIv();
-    const cipher = crypto.createCipheriv(this.algorithm, this.key, iv);
+    const cipher = crypto.createCipheriv(this.algorithm, this.key, iv, {
+      authTagLength: AUTH_TAG_BYTE_LEN,
+    });
     if (associatedData) {
       cipher.setAAD(Buffer.from(associatedData));
     }
@@ -96,7 +99,9 @@ export class AesUtil {
   decrypt(encrypted: string, associatedData?: string): string {
     const parts = this.decodeInput(encrypted);
 
-    const decipher = crypto.createDecipheriv("aes-256-gcm", this.key, parts.iv);
+    const decipher = crypto.createDecipheriv(this.algorithm, this.key, parts.iv, {
+      authTagLength: AUTH_TAG_BYTE_LEN,
+    });
     decipher.setAuthTag(parts.authTag);
     if (associatedData) {
       decipher.setAAD(Buffer.from(associatedData));
@@ -124,8 +129,11 @@ export class AesUtil {
       // locations but meh
       return {
         iv: encryptedBytes.subarray(0, IV_BYTE_LEN),
-        authTag: encryptedBytes.subarray(IV_BYTE_LEN, IV_BYTE_LEN + 16),
-        ciphertext: encryptedBytes.subarray(IV_BYTE_LEN + 16),
+        authTag: encryptedBytes.subarray(
+          IV_BYTE_LEN,
+          IV_BYTE_LEN + AUTH_TAG_BYTE_LEN
+        ),
+        ciphertext: encryptedBytes.subarray(IV_BYTE_LEN + AUTH_TAG_BYTE_LEN),
       };
     }
 
