@@ -238,6 +238,19 @@ describe("AesUtil", () => {
       ).toThrowError(Error("Unsupported state or unable to authenticate data"));
     });
 
+    test("throws if auth tag is truncated", () => {
+      const [iv, authTag, ciphertext] = aesUtil
+        .encrypt("some secret")
+        .split(".");
+      const truncatedTag = Buffer.from(authTag, "base64")
+        .subarray(0, 4)
+        .toString("base64");
+
+      expect(() =>
+        aesUtil.decrypt([iv, truncatedTag, ciphertext].join("."))
+      ).toThrow(/Invalid authentication tag length/);
+    });
+
     test("decrypts in binary mode", () => {
       const ivBytes = Buffer.from("a".repeat(12));
       const spy = jest.spyOn(AesUtil, "getIv").mockReturnValue(ivBytes);
